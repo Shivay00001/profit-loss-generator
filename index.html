@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Profit &amp; Loss Generator — VisionQuantech</title>
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:900px;margin:0 auto;padding:24px 16px;color:#111;line-height:1.5}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:20px;margin-top:28px}
+p.sub{color:#555;margin:0 0 20px}
+label{display:block;font-weight:600;margin:14px 0 4px}
+input[type=text],input[type=number],input[type=date],textarea,select{width:100%;padding:9px 10px;border:1px solid #bbb;border-radius:6px;font:inherit;box-sizing:border-box}
+textarea{min-height:90px}small{color:#666;font-weight:400}
+button{padding:10px 18px;border:0;border-radius:6px;background:#111;color:#fff;font:inherit;cursor:pointer;margin:12px 8px 0 0}
+button.secondary{background:#eee;color:#111}
+#status{color:#555;margin-top:10px}
+.card{border:1px solid #ddd;border-radius:8px;padding:14px 16px;margin:14px 0}
+.err{color:#b00020;white-space:pre-wrap}.note{color:#555;font-size:14px}
+.good{color:#0a6b2e}.bad{color:#b00020}.warn{color:#8a5a00}
+table{border-collapse:collapse;width:100%;margin:10px 0}th,td{border:1px solid #ddd;padding:6px 8px;text-align:left}th{background:#f4f4f4}td.num,th.num{text-align:right}
+.saved{border-top:1px solid #ddd;margin-top:24px;padding-top:8px}
+</style>
+</head>
+<body>
+<h1>Profit &amp; Loss Generator</h1>
+<p class="sub">Enter revenue, COGS, operating expenses, other income, depreciation, interest and tax — get a proper P&amp;L (gross profit, EBITDA, EBIT, PBT, PAT), margins, YoY comparison if two periods are entered, and warning flags. Indian FY (Apr–Mar) labels. All figures come from your inputs.</p>
+
+<form id="f" onsubmit="calc();return false;">
+<label>Period label * <small>e.g. FY 2025-26 (Apr 2025 – Mar 2026)</small> <input type="text" data-f="label" placeholder="FY 2025-26" value="FY 2025-26"></label>
+<label>Revenue (Rs) * <input type="number" step="0.01" data-f="revenue" placeholder="1000000"></label>
+<label>COGS — cost of goods sold (Rs) <input type="number" step="0.01" data-f="cogs" placeholder="600000"></label>
+<label>Operating expenses (Rs) <input type="number" step="0.01" data-f="opex" placeholder="250000"></label>
+<label>Other income (Rs) <input type="number" step="0.01" data-f="other_income" placeholder="10000"></label>
+<label>Depreciation (Rs) <input type="number" step="0.01" data-f="depreciation" placeholder="30000"></label>
+<label>Interest (Rs) <input type="number" step="0.01" data-f="interest" placeholder="20000"></label>
+<label>Tax (Rs) <input type="number" step="0.01" data-f="tax" placeholder="27000"></label>
+<h2>Prior period (optional — for YoY comparison)</h2>
+<label>Prior period label <input type="text" data-f="prior_label" placeholder="FY 2024-25"></label>
+<label>Prior revenue (Rs) <input type="number" step="0.01" data-f="prior_revenue"></label>
+<label>Prior COGS (Rs) <input type="number" step="0.01" data-f="prior_cogs"></label>
+<label>Prior operating expenses (Rs) <input type="number" step="0.01" data-f="prior_opex"></label>
+<label>Prior other income (Rs) <input type="number" step="0.01" data-f="prior_other_income"></label>
+<label>Prior depreciation (Rs) <input type="number" step="0.01" data-f="prior_depreciation"></label>
+<label>Prior interest (Rs) <input type="number" step="0.01" data-f="prior_interest"></label>
+<label>Prior tax (Rs) <input type="number" step="0.01" data-f="prior_tax"></label>
+<button type="submit">Generate P&amp;L</button>
+<button type="button" class="secondary" onclick="loadSample()">Load sample</button>
+<button type="button" class="secondary" id="savebtn" style="display:none" onclick="save()">Save result</button>
+<button type="button" class="secondary" id="expbtn" style="display:none" onclick="expCSV()">Export CSV</button>
+<button type="button" class="secondary" onclick="window.print()">Print</button>
+</form>
+<p id="status"></p>
+<div id="out"></div>
+<script>
+function loadSample(){
+  var v={revenue:1000000,cogs:600000,opex:250000,other_income:10000,depreciation:30000,interest:20000,tax:27000,prior_revenue:800000,prior_cogs:500000,prior_opex:220000,prior_other_income:5000,prior_depreciation:25000,prior_interest:15000,prior_tax:13500};
+  Object.keys(v).forEach(function(k){var el=document.querySelector('[data-f='+k+']');if(el)el.value=v[k];});
+  document.querySelector('[data-f=prior_label]').value='FY 2024-25';
+  calc();
+}
+function compute(p){
+  var gp=p.revenue-p.cogs, ebitda=gp-p.opex+p.other_income, ebit=ebitda-p.depreciation, pbt=ebit-p.interest, pat=pbt-p.tax;
+  function mg(x){return p.revenue?Math.round(10000*x/p.revenue)/100:null;}
+  return {revenue:p.revenue,cogs:p.cogs,opex:p.opex,other_income:p.other_income,depreciation:p.depreciation,interest:p.interest,tax:p.tax,gross_profit:Math.round(gp*100)/100,ebitda:Math.round(ebitda*100)/100,ebit:Math.round(ebit*100)/100,pbt:Math.round(pbt*100)/100,pat:Math.round(pat*100)/100,gross_margin_pct:mg(gp),ebitda_margin_pct:mg(ebitda),ebit_margin_pct:mg(ebit),pat_margin_pct:mg(pat)};
+}
+function calc(){
+  var b=collect();
+  if(!b.revenue&&!b.cogs&&!b.opex){document.getElementById('out').innerHTML='<p class="err">Enter at least revenue, COGS or operating expenses.</p>';return;}
+  var cur=compute({revenue:num(b.revenue),cogs:num(b.cogs),opex:num(b.opex),other_income:num(b.other_income),depreciation:num(b.depreciation),interest:num(b.interest),tax:num(b.tax)});
+  var hasPrior=(b.prior_revenue!==''&&b.prior_revenue!=null)||(b.prior_cogs!==''&&b.prior_cogs!=null)||(b.prior_opex!==''&&b.prior_opex!=null);
+  var yoy=null;
+  if(hasPrior){var pr=compute({revenue:num(b.prior_revenue),cogs:num(b.prior_cogs),opex:num(b.prior_opex),other_income:num(b.prior_other_income),depreciation:num(b.prior_depreciation),interest:num(b.prior_interest),tax:num(b.prior_tax)});
+    function g(a,bb){return bb===0?null:Math.round(10000*(a-bb)/Math.abs(bb))/100;}
+    yoy={prior:pr,revenue_growth_pct:g(cur.revenue,pr.revenue),pat_growth_pct:g(cur.pat,pr.pat),gross_profit_growth_pct:g(cur.gross_profit,pr.gross_profit),ebitda_growth_pct:g(cur.ebitda,pr.ebitda)};}
+  var flags=[];
+  if(cur.gross_profit<0)flags.push('Negative gross margin — COGS exceeds revenue; check pricing or direct costs.');
+  [['COGS',num(b.cogs)],['operating expenses',num(b.opex)],['depreciation',num(b.depreciation)],['interest',num(b.interest)]].forEach(function(pair){if(cur.revenue>0&&pair[1]>cur.revenue)flags.push(pair[0]+' (Rs '+pair[1].toLocaleString('en-IN')+') is larger than revenue (Rs '+cur.revenue.toLocaleString('en-IN')+').');});
+  if(cur.pat<0)flags.push('Net loss (PAT negative) for this period.');
+  if(num(b.opex)>0&&cur.gross_profit>0&&num(b.opex)>cur.gross_profit)flags.push('Operating expenses exceed gross profit — EBITDA is negative before other income.');
+  if(!flags.length)flags.push('No warning flags: gross margin positive and no expense line exceeds revenue.');
+  var label=b.label||'Current period';
+  var r={title:'Profit & Loss — '+label,label:label,current:cur,yoy:yoy,flags:flags};
+  window._last=r;
+  function row(k,v,bold){return '<tr'+(bold?' style="font-weight:700"':'')+'><td>'+k+'</td><td class="num">'+inr(v)+'</td></tr>';}
+  var h='<div class="card"><h2>'+esc(r.title)+'</h2><table><tr><th>Line</th><th class="num">Amount</th></tr>'
+    +row('Revenue',cur.revenue)+row('Less: COGS',-cur.cogs)+row('Gross profit',cur.gross_profit,true)
+    +row('Less: Operating expenses',-cur.opex)+row('Add: Other income',cur.other_income)
+    +row('EBITDA',cur.ebitda,true)+row('Less: Depreciation',-cur.depreciation)+row('EBIT',cur.ebit,true)
+    +row('Less: Interest',-cur.interest)+row('Profit before tax (PBT)',cur.pbt,true)
+    +row('Less: Tax',-cur.tax)+row('Profit after tax (PAT)',cur.pat,true)+'</table>';
+  h+='<p>Gross margin: <b>'+(cur.gross_margin_pct==null?'—':cur.gross_margin_pct+'%')+'</b> &nbsp;|&nbsp; EBITDA margin: <b>'+(cur.ebitda_margin_pct==null?'—':cur.ebitda_margin_pct+'%')+'</b> &nbsp;|&nbsp; EBIT margin: <b>'+(cur.ebit_margin_pct==null?'—':cur.ebit_margin_pct+'%')+'</b> &nbsp;|&nbsp; PAT margin: <b>'+(cur.pat_margin_pct==null?'—':cur.pat_margin_pct+'%')+'</b></p>';
+  if(yoy){h+='<h3>Year-on-year vs '+(esc(b.prior_label||'prior period'))+'</h3><p>Revenue growth: <b>'+(yoy.revenue_growth_pct==null?'—':yoy.revenue_growth_pct+'%')+'</b> &nbsp;|&nbsp; Gross profit growth: <b>'+(yoy.gross_profit_growth_pct==null?'—':yoy.gross_profit_growth_pct+'%')+'</b> &nbsp;|&nbsp; EBITDA growth: <b>'+(yoy.ebitda_growth_pct==null?'—':yoy.ebitda_growth_pct+'%')+'</b> &nbsp;|&nbsp; PAT growth: <b>'+(yoy.pat_growth_pct==null?'—':yoy.pat_growth_pct+'%')+'</b> &nbsp;(prior PAT: '+inr(yoy.prior.pat)+')</p>';}
+  h+='<h3>Flags</h3><ul>'+flags.map(function(f){return '<li>'+esc(f)+'</li>';}).join('')+'</ul>';
+  h+='<p class="note">Definitions: gross profit = revenue − COGS; EBITDA = gross profit − operating expenses + other income; EBIT = EBITDA − depreciation; PBT = EBIT − interest; PAT = PBT − tax. Figures come only from your inputs.</p></div>';
+  document.getElementById('out').innerHTML=h;
+  document.getElementById('savebtn').style.display='';document.getElementById('expbtn').style.display='';
+}
+function expCSV(){if(!window._last)return;var c=window._last.current;var lines=[['Line','Amount (Rs)'],['Revenue',c.revenue],['Less: COGS',-c.cogs],['Gross profit',c.gross_profit],['Less: Operating expenses',-c.opex],['Add: Other income',c.other_income],['EBITDA',c.ebitda],['Less: Depreciation',-c.depreciation],['EBIT',c.ebit],['Less: Interest',-c.interest],['Profit before tax (PBT)',c.pbt],['Less: Tax',-c.tax],['Profit after tax (PAT)',c.pat]];download('profit-loss.csv',lines.map(function(r){return r[0]+','+r[1];}).join('\n'),'text/csv');}
+</script>
+
+<p id="status"></p>
+<div id="out"></div>
+<div class="saved"><h2>Saved results</h2><ul id="saved"></ul><p class="note">Saved results are stored in this browser (localStorage) and, when the local server is running, also on the server via Save.</p></div>
+<script>
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function inr(n){if(n==null||isNaN(n))return '—';return 'Rs '+Math.round(n).toLocaleString('en-IN');}
+function fmtDate(d){if(!d)return '—';var p=String(d).split('-');if(p.length!==3)return esc(d);var M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];var mi=parseInt(p[1],10)-1;if(mi<0||mi>11)return esc(d);return esc(p[2])+'-'+M[mi]+'-'+esc(p[0]);}
+function num(v){var n=parseFloat(v);return isNaN(n)?0:n;}
+function download(name,text,mime){var b=new Blob([text],{type:mime||'text/plain'});var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},1000);}
+function collect(){var body={};document.querySelectorAll('[data-f]').forEach(function(el){if(el.type==='checkbox'){body[el.dataset.f]=el.checked;}else if(el.type==='number'){body[el.dataset.f]=el.value===''?'':Number(el.value);}else{body[el.dataset.f]=el.value;}});return body;}
+async function save(){if(!window._last)return;try{var r=await fetch('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({result:window._last})});var j=await r.json();if(r.ok){document.getElementById('status').textContent='Saved on server — id '+j.id;listServer();return;}}catch(e){}var k='vq_profit-loss-generator';var arr=[];try{arr=JSON.parse(localStorage.getItem(k)||'[]');}catch(e){}arr.push({id:Date.now().toString(36),title:window._last.title,result:window._last});localStorage.setItem(k,JSON.stringify(arr.slice(-100)));document.getElementById('status').textContent='Saved in this browser (localStorage).';listLocal();}
+async function listServer(){try{var r=await fetch('/api/items');var j=await r.json();if(j.items&&j.items.length){document.getElementById('saved').innerHTML=j.items.map(function(e){return '<li>'+esc(e.title)+' <a href="/api/export/'+e.id+'?fmt=md">md</a> <a href="/api/export/'+e.id+'?fmt=json">json</a> <button onclick="delid(\''+e.id+'\')">Delete</button></li>';}).join('');return;}}catch(e){}listLocal();}
+function listLocal(){var k='vq_profit-loss-generator';var arr=[];try{arr=JSON.parse(localStorage.getItem(k)||'[]');}catch(e){}document.getElementById('saved').innerHTML=arr.length?arr.slice().reverse().map(function(e){return '<li>'+esc(e.title)+' (browser-saved) <button onclick="delLocal(\''+e.id+'\')">Delete</button></li>';}).join(''):'<li>No saved results yet.</li>';}
+async function delid(id){await fetch('/api/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id})});listServer();}
+function delLocal(id){var k='vq_profit-loss-generator';var arr=[];try{arr=JSON.parse(localStorage.getItem(k)||'[]');}catch(e){}localStorage.setItem(k,JSON.stringify(arr.filter(function(e){return e.id!==id; })));listLocal();}
+listServer();
+</script>
+</body>
+</html>
