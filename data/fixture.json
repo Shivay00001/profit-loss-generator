@@ -1,0 +1,10 @@
+{
+ "revenue": 1000000,
+ "cogs": 600000,
+ "opex": 250000,
+ "other_income": 10000,
+ "depreciation": 30000,
+ "interest": 20000,
+ "tax": 27000,
+ "label": "FY 2025-26"
+}
