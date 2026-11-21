@@ -1,5 +1,7 @@
 # Profit & Loss Generator
 
+Built by [VisionQuantech](https://visionquantech.com) — AI agents, apps & tools for small businesses.
+
 Enter revenue, COGS, operating expenses, other income, depreciation, interest and tax — get a proper P&L (gross profit, EBITDA, EBIT, PBT, PAT), margins, YoY comparison if two periods are entered, and warning flags. Indian FY (Apr–Mar) labels. Export CSV/print.
 
 ## Run
